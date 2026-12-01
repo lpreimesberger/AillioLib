@@ -589,3 +589,137 @@ aillio_err_t aillio_set_preheat_c(aillio_t *r, uint16_t temp_c) {
   r->last_error = err;
   return err;
 }
+
+static bool model_is_r1(const aillio_t *r) {
+  return r->model == AILLIO_MODEL_R1 || r->model == AILLIO_MODEL_R1_REV3;
+}
+
+aillio_err_t aillio_r2_get_a0(const aillio_t *r, aillio_r2_frame_a0_t *out) {
+  if (r == NULL || out == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (r->model != AILLIO_MODEL_R2) {
+    return AILLIO_ERR_UNSUPPORTED;
+  }
+  if (!r->r2_a0_valid) {
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+  *out = r->r2_a0;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_r2_get_a1(const aillio_t *r, aillio_r2_frame_a1_t *out) {
+  if (r == NULL || out == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (r->model != AILLIO_MODEL_R2) {
+    return AILLIO_ERR_UNSUPPORTED;
+  }
+  if (!r->r2_a1_valid) {
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+  *out = r->r2_a1;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_r2_get_a2(const aillio_t *r, aillio_r2_frame_a2_t *out) {
+  if (r == NULL || out == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (r->model != AILLIO_MODEL_R2) {
+    return AILLIO_ERR_UNSUPPORTED;
+  }
+  if (!r->r2_a2_valid) {
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+  *out = r->r2_a2;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_r1_get_status1(const aillio_t *r, aillio_r1_status1_t *out) {
+  if (r == NULL || out == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (!model_is_r1(r)) {
+    return AILLIO_ERR_UNSUPPORTED;
+  }
+  if (!r->r1_s1_valid) {
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+  *out = r->r1_s1;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_r1_get_status2(const aillio_t *r, aillio_r1_status2_t *out) {
+  if (r == NULL || out == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (!model_is_r1(r)) {
+    return AILLIO_ERR_UNSUPPORTED;
+  }
+  if (!r->r1_s2_valid) {
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+  *out = r->r1_s2;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_r1_fetch_info(aillio_t *r) {
+  uint8_t cmd[4];
+  size_t cmd_len = 0;
+  uint8_t frame[36];
+  aillio_err_t err;
+  int rc;
+
+  if (r == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (!model_is_r1(r)) {
+    r->last_error = AILLIO_ERR_UNSUPPORTED;
+    return AILLIO_ERR_UNSUPPORTED;
+  }
+  if (r->arm < AILLIO_ARM_IDENTIFY) {
+    r->last_error = AILLIO_ERR_NOT_ARMED;
+    return AILLIO_ERR_NOT_ARMED;
+  }
+
+  err = aillio_r1_encode_info1(cmd, &cmd_len);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  rc = r->transport.write(r->transport.ctx, cmd, cmd_len, AILLIO_IO_TIMEOUT_MS);
+  if (rc != 0) {
+    r->last_error = AILLIO_ERR_IO;
+    return AILLIO_ERR_IO;
+  }
+  rc = r->transport.read(r->transport.ctx, frame, 32u, AILLIO_IO_TIMEOUT_MS);
+  if (rc != 0) {
+    r->last_error = AILLIO_ERR_IO;
+    return AILLIO_ERR_IO;
+  }
+  err = aillio_r1_parse_info1(frame, &r->r1_i1);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+
+  err = aillio_r1_encode_info2(cmd, &cmd_len);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  rc = r->transport.write(r->transport.ctx, cmd, cmd_len, AILLIO_IO_TIMEOUT_MS);
+  if (rc != 0) {
+    r->last_error = AILLIO_ERR_IO;
+    return AILLIO_ERR_IO;
+  }
+  rc = r->transport.read(r->transport.ctx, frame, 36u, AILLIO_IO_TIMEOUT_MS);
+  if (rc != 0) {
+    r->last_error = AILLIO_ERR_IO;
+    return AILLIO_ERR_IO;
+  }
+  err = aillio_r1_parse_info2(frame, &r->r1_i2);
+  r->last_error = err;
+  return err;
+}

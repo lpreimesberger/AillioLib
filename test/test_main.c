@@ -53,6 +53,15 @@ void test_heater_step_rate_limited(void);
 void test_heater_step_out_of_range(void);
 void test_r2_drum_set_synthesizes_steps(void);
 void test_r1_drum_set_absolute(void);
+void test_r2_get_a0_before_poll_no_setpoint(void);
+void test_r2_get_a0_after_poll(void);
+void test_r2_get_a1_a2_after_poll(void);
+void test_r1_get_status_wrong_model(void);
+void test_r2_get_wrong_model(void);
+void test_r1_get_status_after_poll(void);
+void test_r1_fetch_info_tx_rx(void);
+void test_r1_fetch_info_requires_identify_arm(void);
+void test_r1_fetch_info_r2_unsupported(void);
 
 int main(void) {
   RUN_TEST(test_model_from_vid_pid_r2);
@@ -100,6 +109,15 @@ int main(void) {
   RUN_TEST(test_heater_step_out_of_range);
   RUN_TEST(test_r2_drum_set_synthesizes_steps);
   RUN_TEST(test_r1_drum_set_absolute);
+  RUN_TEST(test_r2_get_a0_before_poll_no_setpoint);
+  RUN_TEST(test_r2_get_a0_after_poll);
+  RUN_TEST(test_r2_get_a1_a2_after_poll);
+  RUN_TEST(test_r1_get_status_wrong_model);
+  RUN_TEST(test_r2_get_wrong_model);
+  RUN_TEST(test_r1_get_status_after_poll);
+  RUN_TEST(test_r1_fetch_info_tx_rx);
+  RUN_TEST(test_r1_fetch_info_requires_identify_arm);
+  RUN_TEST(test_r1_fetch_info_r2_unsupported);
   printf("%d tests, %d failures\n", g_tests, g_failures);
   return g_failures ? 1 : 0;
 }

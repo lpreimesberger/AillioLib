@@ -44,6 +44,13 @@ aillio_err_t aillio_drum_step(aillio_t *r, int delta); /* R2 native; R1 maps via
 aillio_err_t aillio_drum_set(aillio_t *r, uint8_t value);
 aillio_err_t aillio_set_preheat_c(aillio_t *r, uint16_t temp_c); /* R2; R1 → UNSUPPORTED in v1 */
 
+aillio_err_t aillio_r2_get_a0(const aillio_t *r, aillio_r2_frame_a0_t *out);
+aillio_err_t aillio_r2_get_a1(const aillio_t *r, aillio_r2_frame_a1_t *out);
+aillio_err_t aillio_r2_get_a2(const aillio_t *r, aillio_r2_frame_a2_t *out);
+aillio_err_t aillio_r1_get_status1(const aillio_t *r, aillio_r1_status1_t *out);
+aillio_err_t aillio_r1_get_status2(const aillio_t *r, aillio_r1_status2_t *out);
+aillio_err_t aillio_r1_fetch_info(aillio_t *r); /* ARM_IDENTIFY+; fills r1_i1 / r1_i2 */
+
 #ifdef __cplusplus
 }
 #endif

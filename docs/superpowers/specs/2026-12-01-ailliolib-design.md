@@ -1,7 +1,7 @@
 # AillioLib Design
 
 **Date:** 2026-12-01  
-**Status:** Draft (spec review in progress)  
+**Status:** Spec-review approved — awaiting user review before planning  
 **License:** MIT  
 **Copyright:** Beanzilla Coffee Worldwide LLC  
 
@@ -89,13 +89,14 @@ USB VID/PID constants and endpoint hints are published as header metadata. Claim
 
 ### Lifecycle
 
-- `aillio_init(roaster, transport, model)` — bind transport callbacks and model (`R1`, `R1_REV3`, `R2`, or `AUTO` via VID/PID helper). The `roaster` object is **caller-owned storage** (no heap allocation required inside the library).
+- `aillio_init(roaster, transport, model)` — bind transport callbacks and model (`R1`, `R1_REV3`, `R2`, or `AUTO`). The `roaster` object is **caller-owned storage** (no heap allocation required inside the library).
+- `AUTO` is resolved by a **caller-facing VID/PID → model helper** before or during init. Transport has no bus-enumeration channel; the session always binds a concrete model after resolve.
 - `R1` vs `R1_REV3` differ only by USB PID for identify/AUTO; they share the same R1 codec and session behavior.
 - `aillio_shutdown(roaster)` — clear arming and cached frames.
 
 ### Arming
 
-Sticky, application-driven levels (ratchet via explicit `aillio_arm`):
+Sticky, application-driven levels (ratchet via explicit `aillio_arm`). **Higher levels include lower ones:** `CONTROL` ⊇ `READ` ⊇ `IDENTIFY`.
 
 | Level | Allowed |
 |-------|---------|
@@ -128,6 +129,8 @@ typedef struct {
 } aillio_transport_t;
 ```
 
+**Default I/O timeout:** 1000 ms for session read/write calls (matches R2 wire spec; used for R1 as well unless the caller passes a different timeout through a future explicit override—v1 may simply use 1000 ms everywhere).
+
 Errors are explicit enums, including timeout, short I/O, bad frame, CRC failure, not armed, rate limited, out of range, and unsupported-on-model.
 
 ## Session, Pacing & Model Behavior
@@ -149,7 +152,7 @@ R2 wire spec documents ≥100 ms between successive step packets and ≥500 ms b
 - R1 heater 0–9; R2 heater 0–14; fan 1–12; drum 1–9.
 - Steps that would exit range → `AILLIO_ERR_OUT_OF_RANGE` (no send).
 - R1 drum: absolute set (`drum_set`).
-- R2 drum: step only; a common absolute drum API may synthesize steps from the last known setpoint when READ+CONTROL are armed and a snapshot exists; otherwise error.
+- R2 drum: wire protocol is step-only. **v1 common API includes absolute `drum_set` for both models**; on R2 the session synthesizes ±1 steps from the last known setpoint (requires READ+CONTROL and a valid snapshot). If setpoint is unknown, return an error rather than guessing.
 
 ### R1 vs R2 I/O
 

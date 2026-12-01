@@ -39,6 +39,7 @@ void test_r1_parse_status1_invalid_no_update(void);
 void test_r1_parse_info2_roast_counter_be(void);
 void test_r1_parse_info1(void);
 void test_r1_parse_status2(void);
+void test_mock_transport_write_read_roundtrip(void);
 
 int main(void) {
   RUN_TEST(test_model_from_vid_pid_r2);
@@ -72,6 +73,7 @@ int main(void) {
   RUN_TEST(test_r1_parse_info2_roast_counter_be);
   RUN_TEST(test_r1_parse_info1);
   RUN_TEST(test_r1_parse_status2);
+  RUN_TEST(test_mock_transport_write_read_roundtrip);
   printf("%d tests, %d failures\n", g_tests, g_failures);
   return g_failures ? 1 : 0;
 }

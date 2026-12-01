@@ -1,7 +1,7 @@
 # AillioLib Design
 
 **Date:** 2026-12-01  
-**Status:** Approved for planning (pending spec review)  
+**Status:** Draft (spec review in progress)  
 **License:** MIT  
 **Copyright:** Beanzilla Coffee Worldwide LLC  
 
@@ -19,8 +19,15 @@ Build a clean-room, MIT-licensed C99 protocol library for Aillio Bullet R1 and R
 ## Constraints
 
 - **Clean-room:** Implement exclusively from:
-  - `docs/specs/` copies of the R1/R2 wire-protocol specifications (moved from repo root)
+  - The R1/R2 wire-protocol specifications listed below (moved into `docs/specs/` during setup)
   - This design document
+
+**Authoritative wire specs (current paths → planned paths):**
+
+| Model | Current path | Planned path after move |
+|-------|--------------|-------------------------|
+| R2 | `aillio_bullet_r2_usb_wire_protocol_specification.md` (repo root) | `docs/specs/aillio_bullet_r2_usb_wire_protocol_specification.md` |
+| R1 | `gemini-code-1796126636524.md` (repo root; clean-room R1 reference) | `docs/specs/aillio_bullet_r1_usb_wire_protocol_specification.md` |
 - **Language:** Pure C99 in the library core
 - **Consumer:** PlatformIO via `library.json` / `lib_deps` (git or path)
 - **Primary later consumer:** Thermocouple / Beanzilla firmware (PolyForm product may consume this MIT library)
@@ -82,7 +89,8 @@ USB VID/PID constants and endpoint hints are published as header metadata. Claim
 
 ### Lifecycle
 
-- `aillio_init(roaster, transport, model)` — bind transport callbacks and model (`R1`, `R1_REV3`, `R2`, or `AUTO` via VID/PID helper).
+- `aillio_init(roaster, transport, model)` — bind transport callbacks and model (`R1`, `R1_REV3`, `R2`, or `AUTO` via VID/PID helper). The `roaster` object is **caller-owned storage** (no heap allocation required inside the library).
+- `R1` vs `R1_REV3` differ only by USB PID for identify/AUTO; they share the same R1 codec and session behavior.
 - `aillio_shutdown(roaster)` — clear arming and cached frames.
 
 ### Arming
@@ -128,7 +136,9 @@ Errors are explicit enums, including timeout, short I/O, bad frame, CRC failure,
 
 Model, arm level, last common snapshot, last full R1/R2 frame caches, last command timestamps, sticky last error.
 
-### Pacing (from wire specs)
+### Pacing (library policy for both models)
+
+R2 wire spec documents ≥100 ms between successive step packets and ≥500 ms between PRS presses. R1 wire spec does not define inter-command send delays (it only recommends ~100 ms Status1/Status2 poll cadence). **AillioLib applies the R2 send-pacing limits as library policy for both R1 and R2** so control APIs behave consistently:
 
 - Step commands (heater/fan/drum): ≥100 ms between successive step packets; faster → `AILLIO_ERR_RATE_LIMITED` (no send).
 - PRS: ≥500 ms between presses; faster → rate limited.
@@ -144,7 +154,7 @@ Model, arm level, last common snapshot, last full R1/R2 frame caches, last comma
 ### R1 vs R2 I/O
 
 - **R2:** Continuous 64-byte frames on EP_IN. `aillio_poll` reads one frame and dispatches `0xA0` / `0xA1` / `0xA2` into typed caches. `0xA3`/`0xA4`/unknown types are ignored without failing the session. Commands are 8-byte packets (4-byte payload + CRC-32/MPEG-2 little-endian trailer) per spec.
-- **R1:** Host-polled; no CRC. Status1 validity requires byte 41 == `0x0A`; invalid/idle alternate frames are discarded. Info1/Info2 used on identify path.
+- **R1:** Host-polled; no CRC. Status1 validity requires byte 41 == `0x0A`; invalid/idle alternate frames are discarded **without failing the session**—prior snapshot/caches remain unchanged and `aillio_poll` returns success with a “no update” / unchanged indication (exact API flag or return code chosen in planning, but must not wipe state or surface as hard `BAD_FRAME` for expected idle alternates). Info1/Info2 used on identify path.
 - **Identify:** R1 uses Info queries; R2 relies on VID/PID (+ optional legacy query opcodes exposed but not required for normal telemetry).
 
 ## Telemetry Fidelity
@@ -186,4 +196,4 @@ Common snapshot getters sit on top of these caches. Apps that only need roast-co
 - Prefer small focused translation units matching the layout above.
 - Keep transport ignorance absolute: no ESP-IDF/Arduino includes in `src/`.
 - Expose enough raw encode/parse entry points that tests never need a fake “device” beyond byte buffers + mock transport.
-- Move existing root-level spec markdown files into `docs/specs/` during implementation setup and fix any README links.
+- During implementation setup: move and rename the root-level specs per the table above (`gemini-code-*.md` → `docs/specs/aillio_bullet_r1_usb_wire_protocol_specification.md`), and fix README links. Do not commit unrelated binaries (e.g. `.deb`).

@@ -34,6 +34,8 @@ aillio_err_t aillio_init(aillio_t *r, const aillio_transport_t *t, aillio_model_
 void aillio_shutdown(aillio_t *r);
 aillio_err_t aillio_arm(aillio_t *r, aillio_arm_t level);
 aillio_err_t aillio_snapshot(const aillio_t *r, aillio_snapshot_t *out);
+aillio_err_t aillio_poll(aillio_t *r);
+/* Requires arm >= READ. Returns AILLIO_OK, AILLIO_OK_NO_UPDATE, or errors. */
 
 #ifdef __cplusplus
 }

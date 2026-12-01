@@ -43,6 +43,11 @@ void test_mock_transport_write_read_roundtrip(void);
 void test_init_rejects_auto(void);
 void test_arm_levels(void);
 void test_snapshot_requires_read_arm(void);
+void test_poll_requires_read_arm(void);
+void test_poll_r2_a0_updates_snapshot(void);
+void test_poll_r2_unknown_frame_no_update(void);
+void test_poll_r1_status_pair_updates_snapshot(void);
+void test_poll_r1_invalid_status1_retains_snap(void);
 
 int main(void) {
   RUN_TEST(test_model_from_vid_pid_r2);
@@ -80,6 +85,11 @@ int main(void) {
   RUN_TEST(test_init_rejects_auto);
   RUN_TEST(test_arm_levels);
   RUN_TEST(test_snapshot_requires_read_arm);
+  RUN_TEST(test_poll_requires_read_arm);
+  RUN_TEST(test_poll_r2_a0_updates_snapshot);
+  RUN_TEST(test_poll_r2_unknown_frame_no_update);
+  RUN_TEST(test_poll_r1_status_pair_updates_snapshot);
+  RUN_TEST(test_poll_r1_invalid_status1_retains_snap);
   printf("%d tests, %d failures\n", g_tests, g_failures);
   return g_failures ? 1 : 0;
 }

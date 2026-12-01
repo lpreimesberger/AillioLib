@@ -41,6 +41,7 @@ void test_r1_parse_info1(void);
 void test_r1_parse_status2(void);
 void test_mock_transport_write_read_roundtrip(void);
 void test_init_rejects_auto(void);
+void test_init_rejects_unknown_and_null_callbacks(void);
 void test_arm_levels(void);
 void test_snapshot_requires_read_arm(void);
 void test_poll_requires_read_arm(void);
@@ -97,6 +98,7 @@ int main(void) {
   RUN_TEST(test_r1_parse_status2);
   RUN_TEST(test_mock_transport_write_read_roundtrip);
   RUN_TEST(test_init_rejects_auto);
+  RUN_TEST(test_init_rejects_unknown_and_null_callbacks);
   RUN_TEST(test_arm_levels);
   RUN_TEST(test_snapshot_requires_read_arm);
   RUN_TEST(test_poll_requires_read_arm);

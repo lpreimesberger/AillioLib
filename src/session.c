@@ -145,7 +145,12 @@ aillio_err_t aillio_init(aillio_t *r, const aillio_transport_t *t, aillio_model_
   if (r == NULL || t == NULL) {
     return AILLIO_ERR_INVALID_ARG;
   }
-  if (model == AILLIO_MODEL_AUTO) {
+  if (model != AILLIO_MODEL_R1 && model != AILLIO_MODEL_R1_REV3 &&
+      model != AILLIO_MODEL_R2) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (t->write == NULL || t->read == NULL || t->delay_ms == NULL ||
+      t->now_ms == NULL) {
     return AILLIO_ERR_INVALID_ARG;
   }
 
@@ -174,6 +179,10 @@ void aillio_shutdown(aillio_t *r) {
 
 aillio_err_t aillio_arm(aillio_t *r, aillio_arm_t level) {
   if (r == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (level != AILLIO_ARM_NONE && level != AILLIO_ARM_IDENTIFY &&
+      level != AILLIO_ARM_READ && level != AILLIO_ARM_CONTROL) {
     return AILLIO_ERR_INVALID_ARG;
   }
   r->arm = level;

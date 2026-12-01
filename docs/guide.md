@@ -4,17 +4,19 @@
 
 Before calling `aillio_init()`, implement an `aillio_transport_t` with these callbacks:
 
-1. **`write(ctx, buf, len)`** — send bytes to the roaster OUT endpoint (R1: EP `0x03`; R2: host-discovered bulk OUT on configuration 1, interface 1).
-2. **`read(ctx, buf, max, out_len)`** — non-blocking or blocking read from IN traffic; return partial data when available.
+1. **`write(ctx, buf, len, timeout_ms)`** — send exactly `len` bytes to the roaster OUT endpoint (R1: EP `0x03`; R2: host-discovered bulk OUT on configuration 1, interface 1). Return `0` on success; negative on error. Short writes are errors.
+2. **`read(ctx, buf, len, timeout_ms)`** — read exactly `len` bytes from IN traffic within `timeout_ms`. Return `0` on success; negative on error. Short reads are errors (not partial success).
 3. **`delay_ms(ctx, ms)`** — pacing for step/PRS gaps (`AILLIO_STEP_GAP_MS`, `AILLIO_PRS_GAP_MS` in `types.h`).
 4. **`now_ms(ctx)`** — monotonic milliseconds for rate limiting inside the session.
+
+All four callbacks must be non-NULL at `aillio_init()` time.
 
 Constants in `include/aillio/types.h` (`AILLIO_USB_VID`, PIDs, frame length 64, timeouts) are hints for your USB layer. **Claiming the device, selecting alt settings, and performing USB transfers are your responsibility.**
 
 ### Model selection
 
 - Pass `AILLIO_MODEL_R1`, `AILLIO_MODEL_R1_REV3`, or `AILLIO_MODEL_R2` to `aillio_init()`.
-- `AILLIO_MODEL_AUTO` is **rejected** at init; resolve the model first with `aillio_model_from_vid_pid(vid, pid)` after enumeration.
+- `AILLIO_MODEL_AUTO` and `AILLIO_MODEL_UNKNOWN` are **rejected** at init; resolve the model first with `aillio_model_from_vid_pid(vid, pid)` after enumeration.
 - R1 Rev3 shares the R1 codec; only USB PID differs.
 
 ### Poll loop (conceptual)
@@ -42,7 +44,7 @@ Use `aillio_r1_*` / `aillio_r2_*` escape hatches when you need full structs beyo
 
 - Start at `AILLIO_ARM_NONE` after init; raise arm only when your UI or automation policy allows.
 - **Read** is required for telemetry and snapshots; **Control** is required for heater, fan, drum, and PRS.
-- Arming is sticky (ratchet up with `aillio_arm`; shutdown clears state via `aillio_shutdown`).
+- Arming is sticky until you change it: `aillio_arm` accepts `NONE` / `IDENTIFY` / `READ` / `CONTROL` (you may lower the level); `aillio_shutdown` clears state.
 - The library enforces pacing and clamps; it does **not** implement roast recipes or alert-driven control.
 
 Treat insufficient arming (`AILLIO_ERR_NOT_ARMED`) as expected during safe idle states.

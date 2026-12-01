@@ -14,12 +14,23 @@ TEST_CASE(test_init_rejects_auto) {
   EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_AUTO), AILLIO_ERR_INVALID_ARG);
 }
 
+TEST_CASE(test_init_rejects_unknown_and_null_callbacks) {
+  aillio_t r;
+  mock_transport_t m;
+  mock_init(&m);
+  aillio_transport_t t = mock_as_transport(&m);
+  EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_UNKNOWN), AILLIO_ERR_INVALID_ARG);
+  t.write = NULL;
+  EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_R2), AILLIO_ERR_INVALID_ARG);
+}
+
 TEST_CASE(test_arm_levels) {
   aillio_t r;
   mock_transport_t m;
   mock_init(&m);
   aillio_transport_t t = mock_as_transport(&m);
   EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_R2), AILLIO_OK);
+  EXPECT_EQ(aillio_arm(&r, (aillio_arm_t)99), AILLIO_ERR_INVALID_ARG);
   EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_IDENTIFY), AILLIO_OK);
   EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_READ), AILLIO_OK);
   EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_CONTROL), AILLIO_OK);

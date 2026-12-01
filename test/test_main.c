@@ -23,6 +23,22 @@ void test_r2_parse_a1_key_field(void);
 void test_r2_parse_a2_key_field(void);
 void test_r2_parse_unknown_type_no_update(void);
 void test_r2_parse_null_args(void);
+void test_r1_encode_info1(void);
+void test_r1_encode_info2(void);
+void test_r1_encode_status1(void);
+void test_r1_encode_status2(void);
+void test_r1_encode_prs(void);
+void test_r1_encode_fan_plus(void);
+void test_r1_encode_fan_minus(void);
+void test_r1_encode_heater_plus(void);
+void test_r1_encode_heater_minus(void);
+void test_r1_encode_drum_set_5(void);
+void test_r1_encode_step_invalid_delta(void);
+void test_r1_parse_status1_valid(void);
+void test_r1_parse_status1_invalid_no_update(void);
+void test_r1_parse_info2_roast_counter_be(void);
+void test_r1_parse_info1(void);
+void test_r1_parse_status2(void);
 
 int main(void) {
   RUN_TEST(test_model_from_vid_pid_r2);
@@ -40,6 +56,22 @@ int main(void) {
   RUN_TEST(test_r2_parse_a2_key_field);
   RUN_TEST(test_r2_parse_unknown_type_no_update);
   RUN_TEST(test_r2_parse_null_args);
+  RUN_TEST(test_r1_encode_info1);
+  RUN_TEST(test_r1_encode_info2);
+  RUN_TEST(test_r1_encode_status1);
+  RUN_TEST(test_r1_encode_status2);
+  RUN_TEST(test_r1_encode_prs);
+  RUN_TEST(test_r1_encode_fan_plus);
+  RUN_TEST(test_r1_encode_fan_minus);
+  RUN_TEST(test_r1_encode_heater_plus);
+  RUN_TEST(test_r1_encode_heater_minus);
+  RUN_TEST(test_r1_encode_drum_set_5);
+  RUN_TEST(test_r1_encode_step_invalid_delta);
+  RUN_TEST(test_r1_parse_status1_valid);
+  RUN_TEST(test_r1_parse_status1_invalid_no_update);
+  RUN_TEST(test_r1_parse_info2_roast_counter_be);
+  RUN_TEST(test_r1_parse_info1);
+  RUN_TEST(test_r1_parse_status2);
   printf("%d tests, %d failures\n", g_tests, g_failures);
   return g_failures ? 1 : 0;
 }

@@ -4,8 +4,8 @@ LDLIBS ?= -lm
 SRC := $(wildcard src/*.c)
 # Tests compile selected sources; start with aillio.c only
 TEST_BIN := build/test_aillio
-TEST_SRCS := test/test_main.c test/test_crc32.c test/test_codec_r2.c
-TEST_OBJS := src/aillio.c src/crc32_mpeg2.c src/codec_r2.c
+TEST_SRCS := test/test_main.c test/test_crc32.c test/test_codec_r2.c test/test_codec_r1.c
+TEST_OBJS := src/aillio.c src/crc32_mpeg2.c src/codec_r2.c src/codec_r1.c
 
 .PHONY: test clean
 test: $(TEST_BIN)

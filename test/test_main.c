@@ -40,6 +40,9 @@ void test_r1_parse_info2_roast_counter_be(void);
 void test_r1_parse_info1(void);
 void test_r1_parse_status2(void);
 void test_mock_transport_write_read_roundtrip(void);
+void test_init_rejects_auto(void);
+void test_arm_levels(void);
+void test_snapshot_requires_read_arm(void);
 
 int main(void) {
   RUN_TEST(test_model_from_vid_pid_r2);
@@ -74,6 +77,9 @@ int main(void) {
   RUN_TEST(test_r1_parse_info1);
   RUN_TEST(test_r1_parse_status2);
   RUN_TEST(test_mock_transport_write_read_roundtrip);
+  RUN_TEST(test_init_rejects_auto);
+  RUN_TEST(test_arm_levels);
+  RUN_TEST(test_snapshot_requires_read_arm);
   printf("%d tests, %d failures\n", g_tests, g_failures);
   return g_failures ? 1 : 0;
 }

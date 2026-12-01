@@ -154,6 +154,9 @@ aillio_err_t aillio_init(aillio_t *r, const aillio_transport_t *t, aillio_model_
   r->model = model;
   r->arm = AILLIO_ARM_NONE;
   r->snap.valid = false;
+  /* Sentinels so the first command is never rate-limited at now==0. */
+  r->last_step_ms = 0u - AILLIO_STEP_GAP_MS;
+  r->last_prs_ms = 0u - AILLIO_PRS_GAP_MS;
   r->last_error = AILLIO_OK;
   return AILLIO_OK;
 }
@@ -164,8 +167,8 @@ void aillio_shutdown(aillio_t *r) {
   }
   r->arm = AILLIO_ARM_NONE;
   clear_caches(r);
-  r->last_step_ms = 0;
-  r->last_prs_ms = 0;
+  r->last_step_ms = 0u - AILLIO_STEP_GAP_MS;
+  r->last_prs_ms = 0u - AILLIO_PRS_GAP_MS;
   r->last_error = AILLIO_OK;
 }
 
@@ -205,6 +208,384 @@ aillio_err_t aillio_poll(aillio_t *r) {
   } else {
     err = AILLIO_ERR_UNKNOWN_MODEL;
   }
+  r->last_error = err;
+  return err;
+}
+
+static aillio_err_t require_control(aillio_t *r) {
+  if (r == NULL) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  if (r->arm < AILLIO_ARM_CONTROL) {
+    r->last_error = AILLIO_ERR_NOT_ARMED;
+    return AILLIO_ERR_NOT_ARMED;
+  }
+  return AILLIO_OK;
+}
+
+static aillio_err_t require_delta(int delta) {
+  if (delta != 1 && delta != -1) {
+    return AILLIO_ERR_INVALID_ARG;
+  }
+  return AILLIO_OK;
+}
+
+static bool is_r1(const aillio_t *r) {
+  return r->model == AILLIO_MODEL_R1 || r->model == AILLIO_MODEL_R1_REV3;
+}
+
+static uint8_t heater_max(const aillio_t *r) {
+  return is_r1(r) ? 9u : 14u;
+}
+
+static aillio_err_t check_step_pace(aillio_t *r) {
+  uint32_t now = r->transport.now_ms(r->transport.ctx);
+  if ((now - r->last_step_ms) < AILLIO_STEP_GAP_MS) {
+    r->last_error = AILLIO_ERR_RATE_LIMITED;
+    return AILLIO_ERR_RATE_LIMITED;
+  }
+  return AILLIO_OK;
+}
+
+static aillio_err_t check_prs_pace(aillio_t *r) {
+  uint32_t now = r->transport.now_ms(r->transport.ctx);
+  if ((now - r->last_prs_ms) < AILLIO_PRS_GAP_MS) {
+    r->last_error = AILLIO_ERR_RATE_LIMITED;
+    return AILLIO_ERR_RATE_LIMITED;
+  }
+  return AILLIO_OK;
+}
+
+static aillio_err_t write_cmd(aillio_t *r, const uint8_t *buf, size_t len) {
+  int rc = r->transport.write(r->transport.ctx, buf, len, AILLIO_IO_TIMEOUT_MS);
+  return map_io(rc);
+}
+
+static aillio_err_t send_step_packet(aillio_t *r, const uint8_t *buf, size_t len) {
+  aillio_err_t err = write_cmd(r, buf, len);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  r->last_step_ms = r->transport.now_ms(r->transport.ctx);
+  r->last_error = AILLIO_OK;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_prs(aillio_t *r) {
+  aillio_err_t err;
+  uint8_t cmd[AILLIO_FRAME_LEN];
+  size_t len = 0;
+
+  err = require_control(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  err = check_prs_pace(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+
+  if (r->model == AILLIO_MODEL_R2) {
+    err = aillio_r2_encode_prs(cmd);
+    len = AILLIO_R2_CMD_LEN;
+  } else if (is_r1(r)) {
+    err = aillio_r1_encode_prs(cmd, &len);
+  } else {
+    err = AILLIO_ERR_UNKNOWN_MODEL;
+  }
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+
+  err = write_cmd(r, cmd, len);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  r->last_prs_ms = r->transport.now_ms(r->transport.ctx);
+  r->last_error = AILLIO_OK;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_heater_step(aillio_t *r, int delta) {
+  aillio_err_t err;
+  uint8_t cmd[AILLIO_FRAME_LEN];
+  size_t len = 0;
+  int next;
+
+  err = require_control(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  err = require_delta(delta);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  if (!r->snap.valid) {
+    r->last_error = AILLIO_ERR_NO_SETPOINT;
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+
+  next = (int)r->snap.heater + delta;
+  if (next < 0 || next > (int)heater_max(r)) {
+    r->last_error = AILLIO_ERR_OUT_OF_RANGE;
+    return AILLIO_ERR_OUT_OF_RANGE;
+  }
+
+  err = check_step_pace(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+
+  if (r->model == AILLIO_MODEL_R2) {
+    err = aillio_r2_encode_heater_step(delta, cmd);
+    len = AILLIO_R2_CMD_LEN;
+  } else if (is_r1(r)) {
+    err = aillio_r1_encode_heater_step(delta, cmd, &len);
+  } else {
+    err = AILLIO_ERR_UNKNOWN_MODEL;
+  }
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+
+  err = send_step_packet(r, cmd, len);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  r->snap.heater = (uint8_t)next;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_fan_step(aillio_t *r, int delta) {
+  aillio_err_t err;
+  uint8_t cmd[AILLIO_FRAME_LEN];
+  size_t len = 0;
+  int next;
+
+  err = require_control(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  err = require_delta(delta);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  if (!r->snap.valid) {
+    r->last_error = AILLIO_ERR_NO_SETPOINT;
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+
+  next = (int)r->snap.fan + delta;
+  if (next < 1 || next > 12) {
+    r->last_error = AILLIO_ERR_OUT_OF_RANGE;
+    return AILLIO_ERR_OUT_OF_RANGE;
+  }
+
+  err = check_step_pace(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+
+  if (r->model == AILLIO_MODEL_R2) {
+    err = aillio_r2_encode_fan_step(delta, cmd);
+    len = AILLIO_R2_CMD_LEN;
+  } else if (is_r1(r)) {
+    err = aillio_r1_encode_fan_step(delta, cmd, &len);
+  } else {
+    err = AILLIO_ERR_UNKNOWN_MODEL;
+  }
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+
+  err = send_step_packet(r, cmd, len);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  r->snap.fan = (uint8_t)next;
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_drum_step(aillio_t *r, int delta) {
+  aillio_err_t err;
+  uint8_t cmd[AILLIO_FRAME_LEN];
+  size_t len = 0;
+  int next;
+
+  err = require_control(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  err = require_delta(delta);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  if (!r->snap.valid) {
+    r->last_error = AILLIO_ERR_NO_SETPOINT;
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+
+  next = (int)r->snap.drum + delta;
+  if (next < 1 || next > 9) {
+    r->last_error = AILLIO_ERR_OUT_OF_RANGE;
+    return AILLIO_ERR_OUT_OF_RANGE;
+  }
+
+  err = check_step_pace(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+
+  if (r->model == AILLIO_MODEL_R2) {
+    err = aillio_r2_encode_drum_step(delta, cmd);
+    len = AILLIO_R2_CMD_LEN;
+    if (err != AILLIO_OK) {
+      r->last_error = err;
+      return err;
+    }
+    err = send_step_packet(r, cmd, len);
+    if (err != AILLIO_OK) {
+      return err;
+    }
+    r->snap.drum = (uint8_t)next;
+    return AILLIO_OK;
+  }
+
+  if (!is_r1(r)) {
+    r->last_error = AILLIO_ERR_UNKNOWN_MODEL;
+    return AILLIO_ERR_UNKNOWN_MODEL;
+  }
+
+  /* R1: absolute drum_set to snap.drum+delta */
+  err = aillio_r1_encode_drum_set((uint8_t)next, cmd, &len);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  err = send_step_packet(r, cmd, len);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  r->snap.drum = (uint8_t)next;
+  return AILLIO_OK;
+}
+
+static aillio_err_t drum_set_r1(aillio_t *r, uint8_t value) {
+  aillio_err_t err;
+  uint8_t cmd[AILLIO_FRAME_LEN];
+  size_t len = 0;
+
+  if (value < 1u || value > 9u) {
+    r->last_error = AILLIO_ERR_OUT_OF_RANGE;
+    return AILLIO_ERR_OUT_OF_RANGE;
+  }
+  err = aillio_r1_encode_drum_set(value, cmd, &len);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  err = write_cmd(r, cmd, len);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  r->snap.drum = value;
+  r->last_error = AILLIO_OK;
+  return AILLIO_OK;
+}
+
+static aillio_err_t drum_set_r2(aillio_t *r, uint8_t value) {
+  aillio_err_t err;
+  uint8_t cmd[AILLIO_R2_CMD_LEN];
+  int delta;
+  int first = 1;
+
+  if (!r->snap.valid) {
+    r->last_error = AILLIO_ERR_NO_SETPOINT;
+    return AILLIO_ERR_NO_SETPOINT;
+  }
+  if (value < 1u || value > 9u) {
+    r->last_error = AILLIO_ERR_OUT_OF_RANGE;
+    return AILLIO_ERR_OUT_OF_RANGE;
+  }
+  if (value == r->snap.drum) {
+    r->last_error = AILLIO_OK;
+    return AILLIO_OK;
+  }
+
+  delta = (value > r->snap.drum) ? 1 : -1;
+
+  while (r->snap.drum != value) {
+    if (first) {
+      err = check_step_pace(r);
+      if (err != AILLIO_OK) {
+        return err;
+      }
+      first = 0;
+    } else {
+      r->transport.delay_ms(r->transport.ctx, AILLIO_STEP_GAP_MS);
+    }
+
+    err = aillio_r2_encode_drum_step(delta, cmd);
+    if (err != AILLIO_OK) {
+      r->last_error = err;
+      return err;
+    }
+    err = send_step_packet(r, cmd, AILLIO_R2_CMD_LEN);
+    if (err != AILLIO_OK) {
+      return err;
+    }
+    r->snap.drum = (uint8_t)((int)r->snap.drum + delta);
+  }
+  return AILLIO_OK;
+}
+
+aillio_err_t aillio_drum_set(aillio_t *r, uint8_t value) {
+  aillio_err_t err = require_control(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  if (r->model == AILLIO_MODEL_R2) {
+    return drum_set_r2(r, value);
+  }
+  if (is_r1(r)) {
+    return drum_set_r1(r, value);
+  }
+  r->last_error = AILLIO_ERR_UNKNOWN_MODEL;
+  return AILLIO_ERR_UNKNOWN_MODEL;
+}
+
+aillio_err_t aillio_set_preheat_c(aillio_t *r, uint16_t temp_c) {
+  aillio_err_t err;
+  uint8_t cmd[AILLIO_R2_CMD_LEN];
+
+  err = require_control(r);
+  if (err != AILLIO_OK) {
+    return err;
+  }
+  if (is_r1(r)) {
+    r->last_error = AILLIO_ERR_UNSUPPORTED;
+    return AILLIO_ERR_UNSUPPORTED;
+  }
+  if (r->model != AILLIO_MODEL_R2) {
+    r->last_error = AILLIO_ERR_UNKNOWN_MODEL;
+    return AILLIO_ERR_UNKNOWN_MODEL;
+  }
+
+  err = aillio_r2_encode_preheat_c(temp_c, cmd);
+  if (err != AILLIO_OK) {
+    r->last_error = err;
+    return err;
+  }
+  err = write_cmd(r, cmd, AILLIO_R2_CMD_LEN);
   r->last_error = err;
   return err;
 }

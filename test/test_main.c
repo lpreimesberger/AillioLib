@@ -48,6 +48,11 @@ void test_poll_r2_a0_updates_snapshot(void);
 void test_poll_r2_unknown_frame_no_update(void);
 void test_poll_r1_status_pair_updates_snapshot(void);
 void test_poll_r1_invalid_status1_retains_snap(void);
+void test_control_requires_arm(void);
+void test_heater_step_rate_limited(void);
+void test_heater_step_out_of_range(void);
+void test_r2_drum_set_synthesizes_steps(void);
+void test_r1_drum_set_absolute(void);
 
 int main(void) {
   RUN_TEST(test_model_from_vid_pid_r2);
@@ -90,6 +95,11 @@ int main(void) {
   RUN_TEST(test_poll_r2_unknown_frame_no_update);
   RUN_TEST(test_poll_r1_status_pair_updates_snapshot);
   RUN_TEST(test_poll_r1_invalid_status1_retains_snap);
+  RUN_TEST(test_control_requires_arm);
+  RUN_TEST(test_heater_step_rate_limited);
+  RUN_TEST(test_heater_step_out_of_range);
+  RUN_TEST(test_r2_drum_set_synthesizes_steps);
+  RUN_TEST(test_r1_drum_set_absolute);
   printf("%d tests, %d failures\n", g_tests, g_failures);
   return g_failures ? 1 : 0;
 }

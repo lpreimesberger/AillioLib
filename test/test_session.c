@@ -146,3 +146,84 @@ TEST_CASE(test_poll_r1_invalid_status1_retains_snap) {
   EXPECT_NEAR(snap.bt_c, 200.0f, 0.01);
   EXPECT_EQ(snap.heater, 5);
 }
+
+TEST_CASE(test_control_requires_arm) {
+  aillio_t r;
+  mock_transport_t m;
+  mock_init(&m);
+  aillio_transport_t t = mock_as_transport(&m);
+  EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_R2), AILLIO_OK);
+  EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_READ), AILLIO_OK);
+  EXPECT_EQ(aillio_heater_step(&r, +1), AILLIO_ERR_NOT_ARMED);
+  EXPECT_EQ(aillio_prs(&r), AILLIO_ERR_NOT_ARMED);
+  EXPECT_EQ(m.tx_len, 0);
+}
+
+TEST_CASE(test_heater_step_rate_limited) {
+  aillio_t r;
+  uint8_t frame[64];
+  mock_transport_t m;
+  mock_init(&m);
+  aillio_transport_t t = mock_as_transport(&m);
+  fixtures_r2_a0_key_fields(frame);
+  mock_push_rx(&m, frame, 64);
+  EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_R2), AILLIO_OK);
+  EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_CONTROL), AILLIO_OK);
+  EXPECT_EQ(aillio_poll(&r), AILLIO_OK);
+  mock_clear_tx(&m);
+  EXPECT_EQ(aillio_heater_step(&r, +1), AILLIO_OK);
+  EXPECT_EQ(aillio_heater_step(&r, +1), AILLIO_ERR_RATE_LIMITED);
+  EXPECT_EQ(m.tx_len, AILLIO_R2_CMD_LEN);
+}
+
+TEST_CASE(test_heater_step_out_of_range) {
+  aillio_t r;
+  uint8_t frame[64];
+  mock_transport_t m;
+  mock_init(&m);
+  aillio_transport_t t = mock_as_transport(&m);
+  fixtures_r2_a0_key_fields(frame);
+  frame[50] = 14u; /* heater at R2 max */
+  mock_push_rx(&m, frame, 64);
+  EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_R2), AILLIO_OK);
+  EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_CONTROL), AILLIO_OK);
+  EXPECT_EQ(aillio_poll(&r), AILLIO_OK);
+  mock_clear_tx(&m);
+  EXPECT_EQ(aillio_heater_step(&r, +1), AILLIO_ERR_OUT_OF_RANGE);
+  EXPECT_EQ(m.tx_len, 0);
+}
+
+TEST_CASE(test_r2_drum_set_synthesizes_steps) {
+  aillio_t r;
+  uint8_t frame[64];
+  uint8_t plus[AILLIO_R2_CMD_LEN];
+  mock_transport_t m;
+  mock_init(&m);
+  aillio_transport_t t = mock_as_transport(&m);
+  fixtures_r2_a0_key_fields(frame); /* drum=3 */
+  mock_push_rx(&m, frame, 64);
+  EXPECT_EQ(aillio_r2_encode_drum_step(+1, plus), AILLIO_OK);
+  EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_R2), AILLIO_OK);
+  EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_CONTROL), AILLIO_OK);
+  EXPECT_EQ(aillio_poll(&r), AILLIO_OK);
+  mock_clear_tx(&m);
+  EXPECT_EQ(aillio_drum_set(&r, 5), AILLIO_OK);
+  EXPECT_EQ(m.tx_len, 2u * AILLIO_R2_CMD_LEN);
+  EXPECT_MEMEQ(m.tx, plus, AILLIO_R2_CMD_LEN);
+  EXPECT_MEMEQ(m.tx + AILLIO_R2_CMD_LEN, plus, AILLIO_R2_CMD_LEN);
+  EXPECT_EQ(m.now, AILLIO_STEP_GAP_MS);
+  EXPECT_EQ(r.snap.drum, 5);
+}
+
+TEST_CASE(test_r1_drum_set_absolute) {
+  aillio_t r;
+  mock_transport_t m;
+  const uint8_t expect_tx[] = {0x32u, 0x01u, 0x05u, 0x00u};
+  mock_init(&m);
+  aillio_transport_t t = mock_as_transport(&m);
+  EXPECT_EQ(aillio_init(&r, &t, AILLIO_MODEL_R1), AILLIO_OK);
+  EXPECT_EQ(aillio_arm(&r, AILLIO_ARM_CONTROL), AILLIO_OK);
+  EXPECT_EQ(aillio_drum_set(&r, 5), AILLIO_OK);
+  EXPECT_MEMEQ(m.tx, expect_tx, sizeof(expect_tx));
+  EXPECT_EQ(m.tx_len, 4);
+}

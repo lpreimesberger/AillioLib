@@ -37,6 +37,13 @@ aillio_err_t aillio_snapshot(const aillio_t *r, aillio_snapshot_t *out);
 aillio_err_t aillio_poll(aillio_t *r);
 /* Requires arm >= READ. Returns AILLIO_OK, AILLIO_OK_NO_UPDATE, or errors. */
 
+aillio_err_t aillio_prs(aillio_t *r);
+aillio_err_t aillio_heater_step(aillio_t *r, int delta);
+aillio_err_t aillio_fan_step(aillio_t *r, int delta);
+aillio_err_t aillio_drum_step(aillio_t *r, int delta); /* R2 native; R1 maps via drum_set ± from snap */
+aillio_err_t aillio_drum_set(aillio_t *r, uint8_t value);
+aillio_err_t aillio_set_preheat_c(aillio_t *r, uint16_t temp_c); /* R2; R1 → UNSUPPORTED in v1 */
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,16 +1,19 @@
 CC ?= gcc
 CFLAGS ?= -std=c99 -Wall -Wextra -Werror -Iinclude -Isrc -Itest -g
+LDLIBS ?= -lm
 SRC := $(wildcard src/*.c)
 # Tests compile selected sources; start with aillio.c only
 TEST_BIN := build/test_aillio
+TEST_SRCS := test/test_main.c test/test_crc32.c
+TEST_OBJS := src/aillio.c src/crc32_mpeg2.c
 
 .PHONY: test clean
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
-$(TEST_BIN): test/test_main.c src/aillio.c
+$(TEST_BIN): $(TEST_SRCS) $(TEST_OBJS)
 	mkdir -p build
-	$(CC) $(CFLAGS) -o $@ test/test_main.c src/aillio.c
+	$(CC) $(CFLAGS) -o $@ $(TEST_SRCS) $(TEST_OBJS) $(LDLIBS)
 
 clean:
 	rm -rf build

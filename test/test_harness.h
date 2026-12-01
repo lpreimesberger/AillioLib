@@ -5,10 +5,10 @@
 #include <math.h>
 #include <string.h>
 
-static int g_failures = 0;
-static int g_tests = 0;
+extern int g_failures;
+extern int g_tests;
 
-#define TEST_CASE(name) static void name(void)
+#define TEST_CASE(name) void name(void)
 #define RUN_TEST(fn) do { \
   printf("RUN  %s\n", #fn); \
   g_tests++; \

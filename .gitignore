@@ -1,0 +1,9 @@
+.worktrees/
+build/
+*.o
+*.a
+*.elf
+.pio/
+.vscode/
+.idea/
+*.deb
